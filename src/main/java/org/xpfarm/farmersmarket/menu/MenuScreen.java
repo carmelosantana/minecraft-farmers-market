@@ -79,6 +79,9 @@ public final class MenuScreen {
         icons.put(CLAIM_SLOT, claimIcon(pendingCount));
         icons.put(CLOSE_SLOT, new MenuIcon(CLOSE_MATERIAL, "Close", List.of(),
                 MenuAction.Nav.CLOSE));
+        // Slots 50 and 51 are filled spacers between the dashboard and the paging arrows.
+        icons.put(50, new MenuIcon(SPACER_MATERIAL, " ", List.of(), MenuAction.Nav.NOOP));
+        icons.put(51, new MenuIcon(SPACER_MATERIAL, " ", List.of(), MenuAction.Nav.NOOP));
 
         if (hasPrev) {
             icons.put(PREV_SLOT, new MenuIcon(ARROW_MATERIAL, "Previous page",

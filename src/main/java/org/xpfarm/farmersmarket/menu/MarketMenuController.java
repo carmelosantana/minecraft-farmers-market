@@ -62,11 +62,12 @@ public final class MarketMenuController {
     private void openBrowse(Player player, int page) {
         UUID id = player.getUniqueId();
         // Page the listings at exactly PAGE_SIZE (so the DB offset advances contiguously), and
-        // learn whether a next page exists with a separate one-row probe of page+1 -- fetching
-        // PAGE_SIZE+1 here would make browse's own offset jump by that width and skip a listing
-        // at every page boundary.
+        // learn whether a next page exists with a cheap 1-row probe of the next page's first row.
+        // browse computes offset = (page - 1) * pageSize, so a 1-row page at (page * PAGE_SIZE + 1)
+        // resolves to offset page * PAGE_SIZE -- exactly the first listing beyond this page.
         CompletableFuture<List<ListingRow>> pageF = market.browse(null, page, MenuScreen.PAGE_SIZE);
-        CompletableFuture<List<ListingRow>> nextProbeF = market.browse(null, page + 1, 1);
+        CompletableFuture<List<ListingRow>> nextProbeF =
+                market.browse(null, page * MenuScreen.PAGE_SIZE + 1, 1);
         CompletableFuture<Diamonds> potF = market.communityPotBalance();
         CompletableFuture<Diamonds> balanceF = ledger.balance(id);
         CompletableFuture<List<PendingItemRow>> pendingF = market.pendingFor(id);
@@ -133,7 +134,7 @@ public final class MarketMenuController {
             // The command's buy is atomic and reports LISTING_UNAVAILABLE itself if the listing
             // vanished since the confirm screen opened; no pre-check needed here.
             commands.openBuy(player, confirm.listingId());
-            openBrowse(player, 1);
+            openBrowse(player, Math.max(1, holder.page()));
             return;
         }
         MenuAction.Nav nav = (MenuAction.Nav) action;

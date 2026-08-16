@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.xpfarm.farmersmarket.ledger.Diamonds;
 import org.xpfarm.farmersmarket.market.ItemClass;
 import org.xpfarm.farmersmarket.market.ListingRow;
 import org.xpfarm.farmersmarket.market.ListingStatus;
@@ -39,7 +40,8 @@ class MenuIconTest {
         assertInstanceOf(MenuAction.Buy.class, icon.action());
         assertEquals(7L, ((MenuAction.Buy) icon.action()).listingId());
         assertTrue(icon.lore().stream().anyMatch(l -> l.contains("64")), "lore names the amount");
-        assertTrue(icon.lore().stream().anyMatch(l -> l.contains("3")), "lore names the price");
+        assertTrue(icon.lore().stream().anyMatch(l -> l.contains(Diamonds.ofDust(3_000L).format())),
+                "lore names the formatted price");
     }
 
     @Test
