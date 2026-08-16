@@ -68,6 +68,9 @@ public final class MarketResolver {
     /** Every subcommand {@code /market} understands. */
     public enum Sub {
 
+        /** {@code /market menu}, and the meaning of a bare {@code /market}: opens the chest GUI. */
+        MENU("menu", USE_PERMISSION, true),
+
         /** {@code /market balance}, and the meaning of a bare {@code /market}. */
         BALANCE("balance", USE_PERMISSION, true),
 
@@ -141,6 +144,9 @@ public final class MarketResolver {
 
     /** What the command should do, or why it should not. */
     public enum Outcome {
+
+        /** Open the market chest-GUI menu. */
+        MENU,
 
         /** First argument is not a known subcommand. */
         UNKNOWN_SUBCOMMAND,
@@ -289,7 +295,7 @@ public final class MarketResolver {
 
     /** The usage line, naming the subcommands that exist. */
     public static String usage() {
-        return "Usage: /market [balance | deposit | withdraw | sell | browse | info | buy "
+        return "Usage: /market [menu | balance | deposit | withdraw | sell | browse | info | buy "
                 + "| cancel | mine | claim | pot | bid | price | cancelbid | reload]";
     }
 
@@ -310,9 +316,9 @@ public final class MarketResolver {
     /**
      * Resolves a raw invocation. Never throws.
      *
-     * <p>A bare {@code /market} resolves exactly as {@code /market balance} does, permission
-     * check and console check included, rather than short-circuiting to its own outcome -- a
-     * second path to the same action is a second place for the permission check to be forgotten.
+     * <p>A bare {@code /market} resolves exactly as {@code /market menu} does, permission check and
+     * console check included, rather than short-circuiting to its own outcome -- a second path to
+     * the same action is a second place for the permission check to be forgotten.
      *
      * <p>Order matters. The subcommand is resolved first, so a sender who mistyped is told about
      * the typo rather than about a permission; then permission is checked against the resolved
@@ -328,7 +334,7 @@ public final class MarketResolver {
     public static Resolution resolve(String[] args, boolean senderIsPlayer,
                                      Predicate<String> hasPermission) {
         Objects.requireNonNull(hasPermission, "hasPermission");
-        String[] tokens = args == null || args.length == 0 ? new String[] {Sub.BALANCE.token()} : args;
+        String[] tokens = args == null || args.length == 0 ? new String[] {Sub.MENU.token()} : args;
 
         Optional<Sub> resolved = subOf(tokens[0]);
         if (resolved.isEmpty()) {
@@ -345,6 +351,9 @@ public final class MarketResolver {
                             + "cannot run it. Console can run /market reload.");
         }
         return switch (sub) {
+            case MENU -> tokens.length > 1
+                    ? tooMany(sub)
+                    : new Resolution(Outcome.MENU, 0L, null);
             case BALANCE -> tokens.length > 1
                     ? tooMany(sub)
                     : new Resolution(Outcome.BALANCE, 0L, null);

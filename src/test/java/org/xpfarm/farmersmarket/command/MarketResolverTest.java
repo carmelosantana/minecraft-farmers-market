@@ -71,15 +71,21 @@ final class MarketResolverTest {
     final class Dispatch {
 
         @Test
-        void bareMarketMeansBalance() {
-            assertEquals(Outcome.BALANCE,
+        void bareMarketOpensTheMenu() {
+            assertEquals(Outcome.MENU,
                     MarketResolver.resolve(new String[0], PLAYER, ORDINARY_PLAYER).outcome());
         }
 
         @Test
-        void nullArgumentsMeanBalanceRatherThanAnException() {
-            assertEquals(Outcome.BALANCE,
+        void nullArgumentsMeanTheMenuRatherThanAnException() {
+            assertEquals(Outcome.MENU,
                     MarketResolver.resolve(null, PLAYER, ORDINARY_PLAYER).outcome());
+        }
+
+        @Test
+        void theMenuTokenResolvesToTheMenu() {
+            assertEquals(Outcome.MENU,
+                    MarketResolver.resolve(new String[] {"menu"}, PLAYER, ORDINARY_PLAYER).outcome());
         }
 
         @Test
@@ -408,11 +414,11 @@ final class MarketResolverTest {
         @Test
         void onlySubcommandsTheSenderMayRunAreOffered() {
             assertEquals(
-                    List.of("balance", "deposit", "withdraw", "sell", "browse", "info", "buy",
+                    List.of("menu", "balance", "deposit", "withdraw", "sell", "browse", "info", "buy",
                             "cancel", "mine", "claim", "pot", "bid", "price", "cancelbid"),
                     MarketResolver.complete(new String[] {""}, PLAYER, ORDINARY_PLAYER));
             assertEquals(
-                    List.of("balance", "deposit", "withdraw", "sell", "browse", "info", "buy",
+                    List.of("menu", "balance", "deposit", "withdraw", "sell", "browse", "info", "buy",
                             "cancel", "mine", "claim", "pot", "bid", "price", "cancelbid", "reload"),
                     MarketResolver.complete(new String[] {""}, PLAYER, ADMIN));
             assertEquals(List.of(),

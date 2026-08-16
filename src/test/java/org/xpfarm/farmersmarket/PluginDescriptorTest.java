@@ -170,7 +170,7 @@ final class PluginDescriptorTest {
         Map<String, Object> market = (Map<String, Object>) commands.get("market");
         assertNotNull(market, "the market command must be declared");
 
-        assertEquals("/market [balance | deposit | withdraw | sell | browse | info | buy | "
+        assertEquals("/market [menu | balance | deposit | withdraw | sell | browse | info | buy | "
                 + "cancel | mine | claim | pot | bid | price | cancelbid | reload]",
                 market.get("usage"));
     }
