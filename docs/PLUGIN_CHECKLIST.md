@@ -582,6 +582,16 @@ reported `already current (v0.3.0)`; **legacy archival** — a planted `farmers-
 the glob and moved to `farmers-market-0.2.0.jar.<ts>.legacy.bak`, leaving `farmers-market.jar` (0.3.0) in place;
 `json.tool` OK, `unittest` 11/11. Sandboxes discarded; the production `/minecraft` volume was never touched.
 
+**`0.4.0` re-verified `2026-08-16` — NO manifest change.** The entry is still unchanged and carries **no `pin`**, so it
+already follows the latest non-prerelease release, which is now `v0.4.0`; enrollment needed no edit and no
+updater-repo commit. `plugins.json` is valid (`json.tool` OK) and the suite passes (`unittest` 11/11). Re-verified
+against a disposable single-entry sandbox (`GITHUB_TOKEN` set to avoid the unauthenticated rate limit): **fresh** —
+`would install v0.4.0` (dry) → `installed v0.4.0` (real, 155,755-byte JAR = the v0.4.0 release asset byte-for-byte,
+checksum-verified on install); **no-op** — a second real run reported `already current (v0.4.0)`; **legacy archival**
+— a planted `farmers-market-0.3.0.jar` was matched by the glob and moved to
+`farmers-market-0.3.0.jar.<ts>.legacy.bak`, leaving exactly `farmers-market.jar` (0.4.0) in place. Sandboxes
+discarded; the production `/minecraft` volume was never touched.
+
 - [x] Updater manifest/tests cover repository, destination, anchored asset regex, legacy globs, enabled state, and optional pin. Entry: `repo` `carmelosantana/minecraft-farmers-market`, `destination` `farmers-market.jar` (unique across the manifest), `asset_regex` `^farmers-market-[0-9].*\.jar$` (anchored, version-leading digit pinned), `legacy_globs` `["farmers-market-[0-9]*.jar"]`. **No `pin`** — deliberately follows the latest non-prerelease release. **`enabled` absent = default install.** `python3 -m json.tool` OK; `python3 -m unittest discover -s tests` = **11/11 pass**.
 - [x] Fresh install, upgrade, no-op, legacy archival, endpoint failure, and checksum failure behaviors pass. Against a disposable sandbox: **fresh** — `would install v0.2.0` (dry) → `installed v0.2.0` (real, 118,239-byte JAR, matching the v0.2.0 release asset byte-for-byte); **replacement** — a corrupted destination was detected and replaced, the old bytes backed up to `farmers-market.jar.<ts>.bak`; **no-op** — a second real run reported `already current (v0.2.0)`; **legacy archival** — a planted `farmers-market-0.1.0.jar` was matched by the glob and moved to `farmers-market-0.1.0.jar.<ts>.legacy.bak` on install; **endpoint failure** — a live GitHub `HTTP 403` warned `keeping installed JAR` and left it untouched (fail-open, no abort); **checksum/download failure** — covered by the passing unit suite (`test_bad_checksum_preserves_installed_jar`, `test_checksum_parser_rejects_missing_asset`).
 - [x] Updater dry-run uses a disposable directory and never a production plugin directory. All runs used `/tmp/minecraft-plugin-updater-dry-run` and `/tmp/fm-noop` sandboxes with `--plugins-dir`, `--state-file`, and `--backup-dir` all overridden inside the sandbox root; the production `/minecraft` volume was never touched. Sandboxes discarded afterward.
