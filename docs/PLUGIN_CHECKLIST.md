@@ -6,7 +6,7 @@ Copy this file for one plugin and replace every `<...>` field. Leave an unchecke
 - Slug: `farmers-market`
 - Repository: `carmelosantana/minecraft-farmers-market`
 - Owner: `Carmelo Santana`
-- Target version: `0.3.0`
+- Target version: `0.4.0`
 - Paper version: `26.1.2 build 74`
 - Java version: `25`
 - Updater destination: `farmers-market.jar`
@@ -491,6 +491,53 @@ production, per the test-in-production stance):
 7. **`validateItemKeys` fires loudly** on a deliberately mis-cased `buy-limits`/`buyback-floors` config key (the
    whole-branch-review fix) — reachable only with a populated config; unexercised here because the default maps are
    empty.
+
+### 7a — 0.4.0 market menu re-run: PASSED `2026-08-16`
+
+The M3 market menu (`0.4.0`) is a tap-only chest-GUI front end over the existing market — pure UI, **no schema
+change and no new money path**. This re-run gates its release. Disposable fresh-volume Legendary stack, slot 1,
+project `xpfarm-plugin-test-farmers-market-2e9e78f5`. Booted from `target/farmers-market-0.4.0.jar` built at
+`feat/m3-market-menu` `3078386` (301/301 `mvn verify`), verified, torn down; slot lease released cleanly (`down`
+exit 0). The rig's `up` self-verified all three preconditions: Paper logged `Done (16.050s)! For help`; the Java
+port answered a real handshake (`Paper 26.1.2 | protocol 775`); RCON `plugins` listed **four plugins all green** —
+`FarmersMarket`, `floodgate`, `Geyser-Spigot`, `ViaVersion`.
+
+**Enable path — the new listener registers without throwing.** `[SpigotLibraryLoader] Loaded library
+.../sqlite-jdbc-3.53.2.0.jar` → `Loading server plugin FarmersMarket v0.4.0` → `database ready at
+plugins/FarmersMarket/market.db (schema version 3)` → `FarmersMarket enabled.` The **`schema version 3`** line
+confirms this release adds **no migration** (still v3, unchanged from `0.3.0`). `FarmersMarket enabled.` printing
+means `onEnable` ran to completion, so the second event listener (`MarketMenuListener`) and the
+`marketCommand.setMenuOpener(...)` wiring both registered without error.
+
+**MENU dispatch over RCON.** The new bare-`/market` behavior was exercised: `/market` (bare) and `/market menu`
+from the console each replied `'menu' needs a player with an inventory, so the console cannot run it. Console can
+run /market reload.` — proving the new `Outcome.MENU` dispatches through the settable opener with the correct
+player-only gate and **no `ClassCastException`** on the `(Player) sender` cast (the console never reaches the
+cast). `/market balance` still refuses the console identically (unchanged), and the read-only `pot`/`browse`
+replied with no error, confirming the resolver's roster change did not disturb existing paths.
+
+**Clean run.** No `org.xpfarm` stack trace, no `SEVERE`, no exception, and no config warning anywhere in the run
+(the sole `WARN` was vanilla `Failed to parse level-type default`, unrelated).
+
+#### What the 0.4.0 re-run could NOT reach — carried to the gate 12 play-test
+
+The menu itself is a client-only surface: opening a chest inventory, rendering icons, and clicking slots all
+require a real player and cannot be driven over RCON. Named here so `minecraft-plugin-handoff` carries them as
+real obligations (Carmelo runs this live, per the test-in-production stance) — and this is where the **deferred
+Bedrock/Geyser assumptions finally get exercised on a real device**:
+
+1. **`/market` opens the menu** — a Java player typing `/market` (bare) sees a 6-row chest titled "Market" with the
+   bottom-row controls (balance, pot, deposit-all, claim, close, prev/next).
+2. **Browse + buy-on-tap with confirm.** With active listings present, each shows as a lightweight sanitized icon
+   (material + name + price lore, **never the item's heavy NBT** — the #3001 mitigation); tapping a listing opens
+   the "Confirm purchase" screen; Confirm buys it (same atomic path as `/market buy`) and the browse reopens
+   refreshed; Cancel returns to the originating page.
+3. **Deposit-all / Claim-all buttons** run the existing `/market deposit` / `/market claim` flows verbatim.
+4. **Bedrock (Geyser) join** — a Bedrock device opening `/market` sees the chest translated by Geyser and the
+   sanitized icons render without tripping the #3001 heavy-NBT inventory-translation hazard. This is the first
+   real cross-platform exercise of the menu.
+5. **Pagination** — with >45 active listings, Next/Prev appear and page correctly (offset advances by 45, no
+   skipped or duplicated listing).
 
 ### 7b — full-roster matrix
 
