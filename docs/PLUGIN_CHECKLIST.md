@@ -541,11 +541,25 @@ Bedrock/Geyser assumptions finally get exercised on a real device**:
 
 ### 7b — full-roster matrix
 
-- [ ] Fresh-volume [Legendary Java Minecraft Geyser Floodgate stack](https://github.com/TheRemote/Legendary-Java-Minecraft-Geyser-Floodgate) test covers every updater-managed plugin.
-- [ ] Each updater-managed plugin's manifest `enabled` value, default state, and expected fresh-volume behavior are recorded separately.
-- [ ] Paper, Geyser, Floodgate, and ViaVersion start successfully together.
-- [ ] Affected commands, permissions, persistence, and configuration reload were exercised over RCON with no server-wide hot reload.
-- [ ] Ollama and Umami unavailable-endpoint tests keep the server and plugins available when applicable.
+**PASSED `2026-08-16` for the 0.4.0 roster — 18/18.** Full-roster matrix run from published releases
+(`xpfarm-test-stack matrix up --from-releases`), project `xpfarm-plugin-test-matrix-9dc6d062`, fresh volume, torn
+down and slot released cleanly. Triggered by explicit request to confirm `farmers-market 0.4.0` auto-deploys with
+the whole set before the live test. `plugins.json` and `CURRENT_STATE.md` agreed at **18 entries, all enabled and
+unpinned** (cross-checked before boot). The updater installed every entry from its latest published release —
+**`Farmers Market: installed v0.4.0`** (the unpinned entry resolving latest, confirmed byte-for-byte in gate 10) —
+and Paper announced all 18 plus `Geyser-Spigot 2.11.1`, `floodgate 2.2.5`, and `ViaVersion 5.11.0` in one header.
+FarmersMarket's own path: `Loading server plugin FarmersMarket v0.4.0` → `database ready … (schema version 3)` →
+`FarmersMarket enabled.` — clean, no exception. The rig cross-checked the server-announced plugin count against
+its parsed roster and emitted **`MATRIX PASSED: 18/18`**. One benign, pre-existing, non-FarmersMarket log line:
+`ClassNotFoundException: com.sk89q.worldguard.WorldGuard` — a plugin reflectively probing for optional WorldGuard
+integration (WorldGuard is not in the xpfarm roster), caught internally; it blocked no enable and is unrelated to
+this release.
+
+- [x] Fresh-volume [Legendary Java Minecraft Geyser Floodgate stack](https://github.com/TheRemote/Legendary-Java-Minecraft-Geyser-Floodgate) test covers every updater-managed plugin. All 18 covered; `FarmersMarket` PRESENT and enabled.
+- [x] Each updater-managed plugin's manifest `enabled` value, default state, and expected fresh-volume behavior are recorded separately. All 18 entries `enabled` (absent = true), unpinned → expected to install+enable; all 18 observed PRESENT.
+- [x] Paper, Geyser, Floodgate, and ViaVersion start successfully together. `Paper 26.1.2 | protocol 775`, `Geyser-Spigot 2.11.1-SNAPSHOT`, `floodgate 2.2.5-SNAPSHOT`, `ViaVersion 5.11.0` — all active in the same boot.
+- [ ] Affected commands, permissions, persistence, and configuration reload were exercised over RCON with no server-wide hot reload. FarmersMarket's command surface was exercised over RCON at **7a (0.4.0)** above, not re-driven in this roster run (the matrix verifies install+enable co-existence, not per-command behavior).
+- [ ] Ollama and Umami unavailable-endpoint tests keep the server and plugins available when applicable. Not applicable to FarmersMarket (no Ollama/Umami integration); Ollama and Umami were present and enabled in the roster, but their negative-path endpoints were not disabled in this run.
 
 ## 8. CI/CD
 
