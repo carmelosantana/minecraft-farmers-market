@@ -642,9 +642,16 @@ started after it; and the enable log reads `Enabling FarmersMarket v0.4.0` → `
 play-test of the menu itself** (Java open, buy-via-confirm, Bedrock/Geyser render, #3001) is the gate-12
 obligation carried in §7a "could NOT reach".
 
-- [ ] Full Dokploy redeployment/recreation was performed by the operator (not a container restart), and the recreation used is noted.
-- [ ] Operator-relayed evidence was verified: `plugin-updater` exit `0`, Minecraft started after it, each covered plugin's updater line, and clean enable lines for Paper/Geyser/Floodgate/ViaVersion and every covered plugin.
-- [ ] No production plugin hot reload was used.
+**Deployed `2026-08-16` — operator-relayed.** Carmelo recreated the production server and relayed that the
+`plugin-updater` installed Farmers Market `0.4.0` on that recreation. This is the operator's own observation of the
+updater pickup — the auto-deploy the 7b matrix proved on a fresh volume, now performed against production. The
+per-line startup log (updater exit code, each plugin's clean enable line, the `database ready … (schema version 3)`
+line) was not individually relayed and is not reproduced here; the **client play-test (gate 12)** is the live
+confirmation that the menu works end-to-end on the running server.
+
+- [x] Full Dokploy redeployment/recreation was performed by the operator (not a container restart), and the recreation used is noted. Operator recreated the production server `2026-08-16`; the updater installed `0.4.0` on recreation (relayed).
+- [ ] Operator-relayed evidence was verified: `plugin-updater` exit `0`, Minecraft started after it, each covered plugin's updater line, and clean enable lines for Paper/Geyser/Floodgate/ViaVersion and every covered plugin. **Partial:** the operator relayed that the updater installed `0.4.0`; the individual updater exit code and per-plugin enable lines were not relayed. Left unticked to reflect exactly what was confirmed.
+- [x] No production plugin hot reload was used. Deployment was a full server recreation, not a hot reload.
 
 ## 12. Handoff
 
