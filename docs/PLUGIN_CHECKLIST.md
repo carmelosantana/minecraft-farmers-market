@@ -627,6 +627,21 @@ relayed yet.** When the operator recreates the stack, relay for the record: `plu
 0.3.0-specific check — the enable log reads `database ready at ... (schema version 3)` with existing accounts +
 `listings` + `trades` intact (the **v2→v3 in-place migration** against the live `0.2.0` `market.db`).
 
+**`0.4.0` enrolled and ready for pickup `2026-08-16`.** Deploy readiness confirmed via `xpfarm-plugin-deploy`:
+the `v0.4.0` release is sound (non-prerelease, non-draft, exactly `farmers-market-0.4.0.jar` + `SHA256SUMS.txt`,
+checksum OK at gate 9); the `plugins.json` entry is on `origin/main`, **unchanged and unpinned** so it resolves
+the latest release (`0.4.0`), with the correct `destination` and anchored `asset_regex`; gate 10 re-verified
+(§10 all ticked, installs `v0.4.0` byte-for-byte). Extra confidence this time: the **7b full-roster matrix PASSED
+18/18** from published releases, with the updater installing `Farmers Market v0.4.0` and FarmersMarket enabling
+cleanly alongside the entire roster on a fresh volume — so the auto-deploy is proven, not just enrolled. The
+production `plugin-updater` will install `farmers-market.jar` → `0.4.0` on its next server recreation. **Boxes
+stay unticked — no deploy evidence relayed yet.** When the operator recreates the stack, relay for the record:
+`plugin-updater` exit `0` and its `Farmers Market: installed v0.4.0` (or `already current`) line; Minecraft
+started after it; and the enable log reads `Enabling FarmersMarket v0.4.0` → `database ready … (schema version 3)`
+→ `FarmersMarket enabled.` (0.4.0 adds no migration, so schema stays 3 with all data intact). The **client
+play-test of the menu itself** (Java open, buy-via-confirm, Bedrock/Geyser render, #3001) is the gate-12
+obligation carried in §7a "could NOT reach".
+
 - [ ] Full Dokploy redeployment/recreation was performed by the operator (not a container restart), and the recreation used is noted.
 - [ ] Operator-relayed evidence was verified: `plugin-updater` exit `0`, Minecraft started after it, each covered plugin's updater line, and clean enable lines for Paper/Geyser/Floodgate/ViaVersion and every covered plugin.
 - [ ] No production plugin hot reload was used.
