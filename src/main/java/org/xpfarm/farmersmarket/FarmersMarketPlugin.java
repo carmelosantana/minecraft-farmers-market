@@ -34,6 +34,8 @@ import org.xpfarm.farmersmarket.identity.EditionResolver;
 import org.xpfarm.farmersmarket.ledger.Ledger;
 import org.xpfarm.farmersmarket.market.MarketDao;
 import org.xpfarm.farmersmarket.market.MarketService;
+import org.xpfarm.farmersmarket.menu.MarketMenuController;
+import org.xpfarm.farmersmarket.menu.MarketMenuListener;
 import org.xpfarm.farmersmarket.storage.AccountDao;
 import org.xpfarm.farmersmarket.storage.Database;
 import org.xpfarm.farmersmarket.storage.DatabaseExecutor;
@@ -139,11 +141,16 @@ public final class FarmersMarketPlugin extends JavaPlugin implements Listener {
             }
             MarketCommand marketCommand =
                     new MarketCommand(this, ledger, market, this::config, this::reload);
+            MarketMenuController menuController =
+                    new MarketMenuController(this, ledger, market, marketCommand);
+            marketCommand.setMenuOpener(menuController::open);
             command.setExecutor(marketCommand);
             command.setTabCompleter(marketCommand);
 
             stage = "registering its player-join listener";
             getServer().getPluginManager().registerEvents(this, this);
+            getServer().getPluginManager().registerEvents(
+                    new MarketMenuListener(menuController), this);
 
             // Guarded like every step above: a scheduling failure disables the plugin cleanly
             // rather than leaving it half-wired. The sweep itself does its work on the executor
