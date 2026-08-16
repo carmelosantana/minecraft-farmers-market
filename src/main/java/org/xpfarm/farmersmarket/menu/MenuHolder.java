@@ -41,7 +41,7 @@ public final class MenuHolder implements InventoryHolder {
         return kind;
     }
 
-    /** The browse page this holder shows; {@code 0} for a confirm screen. */
+    /** The browse page this holder shows; a confirm screen carries the originating browse page. */
     public int page() {
         return page;
     }

@@ -102,7 +102,7 @@ public final class MarketMenuController {
                 }));
     }
 
-    private void openConfirm(Player player, long listingId) {
+    private void openConfirm(Player player, long listingId, int originPage) {
         UUID id = player.getUniqueId();
         market.findListing(listingId).whenComplete((found, failure) -> onMain(id, () -> {
             Player online = plugin.getServer().getPlayer(id);
@@ -114,7 +114,7 @@ public final class MarketMenuController {
                 openBrowse(online, 1);
                 return;
             }
-            view.open(online, MenuScreen.CONFIRM_TITLE, 1, MenuHolder.Kind.CONFIRM, 0,
+            view.open(online, MenuScreen.CONFIRM_TITLE, 1, MenuHolder.Kind.CONFIRM, originPage,
                     listingId, MenuScreen.confirm(found.get()));
         }));
     }
@@ -126,7 +126,7 @@ public final class MarketMenuController {
             return;
         }
         if (action instanceof MenuAction.Buy buy) {
-            openConfirm(player, buy.listingId());
+            openConfirm(player, buy.listingId(), holder.page());
             return;
         }
         if (action instanceof MenuAction.Confirm confirm) {
@@ -150,7 +150,7 @@ public final class MarketMenuController {
             }
             case PAGE_PREV -> openBrowse(player, Math.max(1, holder.page() - 1));
             case PAGE_NEXT -> openBrowse(player, holder.page() + 1);
-            case CANCEL -> openBrowse(player, holder.page());
+            case CANCEL -> openBrowse(player, Math.max(1, holder.page()));
             case CLOSE -> player.closeInventory();
             case NOOP -> {
                 // Display-only slot.
