@@ -20,6 +20,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -117,6 +118,14 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
     private final Supplier<List<String>> reloadAction;
 
     /**
+     * Opens the chest-GUI menu for a player. Set once at enable time (after the menu controller is
+     * built) via {@link #setMenuOpener}; a bare {@code /market} routes here. Left as a no-op-with-
+     * message until wired, so a misordered enable degrades to a clear sentence rather than an NPE.
+     */
+    private Consumer<Player> menuOpener = player ->
+            error(player, "The market menu is not available right now.");
+
+    /**
      * @param plugin       the owning plugin: schedules work back onto the main thread, resolves
      *                     players by UUID, and supplies the logger every line here is written to
      * @param ledger       the one thing in the plugin that moves money for balance/deposit/withdraw
@@ -145,6 +154,26 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
         this.reloadAction = Objects.requireNonNull(reloadAction, "reloadAction");
     }
 
+    /** Wires the chest-GUI opener the {@code MENU} outcome dispatches to. Called once at enable. */
+    public void setMenuOpener(Consumer<Player> menuOpener) {
+        this.menuOpener = Objects.requireNonNull(menuOpener, "menuOpener");
+    }
+
+    /** Buys a listing exactly as {@code /market buy <id>} does; the menu's Confirm button calls this. */
+    public void openBuy(Player player, long listingId) {
+        buy(player, listingId);
+    }
+
+    /** Deposits every held diamond exactly as {@code /market deposit} does; the menu's button calls this. */
+    public void depositAll(Player player) {
+        deposit(player, DEPOSIT_EVERYTHING);
+    }
+
+    /** Claims everything owed exactly as {@code /market claim} does; the menu's button calls this. */
+    public void claimAll(Player player) {
+        claim(player);
+    }
+
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command,
                              @NotNull String label, @NotNull String[] args) {
@@ -155,6 +184,7 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
             return true;
         }
         switch (resolved.outcome()) {
+            case MENU -> menuOpener.accept((Player) sender);
             case BALANCE -> balance((Player) sender);
             case DEPOSIT_ALL -> deposit((Player) sender, DEPOSIT_EVERYTHING);
             case DEPOSIT_AMOUNT -> deposit((Player) sender, resolved.diamonds());
