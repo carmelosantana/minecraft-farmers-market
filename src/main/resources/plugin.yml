@@ -1,7 +1,7 @@
 name: FarmersMarket
 version: '${project.version}'
 main: org.xpfarm.farmersmarket.FarmersMarketPlugin
-api-version: '26.1'
+api-version: '26.3'
 author: Carmelo Santana
 website: https://xpfarm.org
 description: Player-run market economy where diamonds buy goods, XP pays the fees, and vendors shaped like wandering traders sell your stock around the clock
