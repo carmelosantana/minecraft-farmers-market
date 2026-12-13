@@ -15,6 +15,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 
 /**
  * The only place Bukkit inventory events reach the menu. A click or drag in one of our menus is
@@ -52,5 +53,10 @@ public final class MarketMenuListener implements Listener {
         if (event.getInventory().getHolder() instanceof MenuHolder) {
             event.setCancelled(true);
         }
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        controller.forget(event.getPlayer().getUniqueId());
     }
 }

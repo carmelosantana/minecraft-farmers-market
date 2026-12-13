@@ -161,17 +161,37 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
 
     /** Buys a listing exactly as {@code /market buy <id>} does; the menu's Confirm button calls this. */
     public void openBuy(Player player, long listingId) {
-        buy(player, listingId);
+        if (menuActionAllowed(player)) {
+            buy(player, listingId);
+        }
     }
 
     /** Deposits every held diamond exactly as {@code /market deposit} does; the menu's button calls this. */
     public void depositAll(Player player) {
-        deposit(player, DEPOSIT_EVERYTHING);
+        if (menuActionAllowed(player)) {
+            deposit(player, DEPOSIT_EVERYTHING);
+        }
     }
 
     /** Claims everything owed exactly as {@code /market claim} does; the menu's button calls this. */
     public void claimAll(Player player) {
-        claim(player);
+        if (menuActionAllowed(player)) {
+            claim(player);
+        }
+    }
+
+    /**
+     * The menu entry points bypass {@link #onCommand}'s permission check, and a menu can stay open
+     * after {@code farmersmarket.use} is revoked, so every value-moving menu action rechecks it
+     * here and closes the menu on failure.
+     */
+    private static boolean menuActionAllowed(Player player) {
+        if (player.hasPermission(MarketResolver.USE_PERMISSION)) {
+            return true;
+        }
+        player.closeInventory();
+        error(player, "You no longer have permission to use the market.");
+        return false;
     }
 
     @Override

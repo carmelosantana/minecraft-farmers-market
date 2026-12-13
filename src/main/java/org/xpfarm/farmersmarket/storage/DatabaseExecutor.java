@@ -14,7 +14,9 @@ import java.util.Objects;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
 
@@ -47,9 +49,18 @@ public final class DatabaseExecutor implements AutoCloseable {
      */
     private static final long ABANDON_GRACE_MILLIS = 2_000;
 
+    /**
+     * The most tasks that may wait in the queue at once. A burst beyond this (a stalled disk, a
+     * flood of menu opens) is refused up front -- the task's future completes exceptionally with
+     * {@link RejectedExecutionException} and the task never runs -- instead of growing the heap
+     * without bound and making every later write wait behind it. Refusal is a known outcome:
+     * nothing was applied. Normal load sits orders of magnitude below this.
+     */
+    public static final int DEFAULT_QUEUE_CAPACITY = 4_096;
+
     private static final Logger LOG = Logger.getLogger(DatabaseExecutor.class.getName());
 
-    private final ExecutorService executor;
+    private final ThreadPoolExecutor executor;
     private final long shutdownTimeoutMillis;
     private final long abandonGraceMillis;
 
@@ -63,7 +74,17 @@ public final class DatabaseExecutor implements AutoCloseable {
      * record a hung write ever leaves. Behaviour is identical either way.
      */
     DatabaseExecutor(long shutdownTimeoutMillis, long abandonGraceMillis) {
-        this.executor = Executors.newSingleThreadExecutor(DatabaseExecutor::newWriterThread);
+        this(shutdownTimeoutMillis, abandonGraceMillis, DEFAULT_QUEUE_CAPACITY);
+    }
+
+    /** Package-private seam for the bounded-queue tests, which need a tiny capacity. */
+    DatabaseExecutor(long shutdownTimeoutMillis, long abandonGraceMillis, int queueCapacity) {
+        if (queueCapacity < 1) {
+            throw new IllegalArgumentException("queueCapacity must be >= 1, was " + queueCapacity);
+        }
+        this.executor = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
+                new LinkedBlockingQueue<>(queueCapacity), DatabaseExecutor::newWriterThread,
+                new ThreadPoolExecutor.AbortPolicy());
         this.shutdownTimeoutMillis = shutdownTimeoutMillis;
         this.abandonGraceMillis = abandonGraceMillis;
     }
@@ -85,14 +106,29 @@ public final class DatabaseExecutor implements AutoCloseable {
     public <T> CompletableFuture<T> submit(Callable<T> task) {
         Objects.requireNonNull(task, "task");
         CompletableFuture<T> future = new CompletableFuture<>();
-        executor.execute(() -> {
-            try {
-                future.complete(task.call());
-            } catch (Throwable t) {
-                future.completeExceptionally(t);
-            }
-        });
+        try {
+            executor.execute(() -> {
+                try {
+                    future.complete(task.call());
+                } catch (Throwable t) {
+                    future.completeExceptionally(t);
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            // Queue full or executor closed: the task will never run, so its outcome is known
+            // (nothing applied). Report it through the future like any other failure rather than
+            // throwing into a caller that only chains on the future.
+            future.completeExceptionally(e);
+        }
         return future;
+    }
+
+    /**
+     * How many tasks are waiting to start right now. Cheap; callers that can defer their own
+     * work (a periodic flush) use it to back off while the writer thread is behind.
+     */
+    public int queuedTasks() {
+        return executor.getQueue().size();
     }
 
     /**

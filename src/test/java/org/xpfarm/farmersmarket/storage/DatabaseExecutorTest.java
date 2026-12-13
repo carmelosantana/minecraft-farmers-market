@@ -238,6 +238,54 @@ class DatabaseExecutorTest {
         }
     }
 
+    /**
+     * The queue is bounded: once it is full, a further submit is refused through its future
+     * (never run, never thrown into the caller) while the tasks already queued still run.
+     */
+    @Test
+    void aFullQueueRefusesFurtherWorkThroughTheFutureWithoutRunningIt() throws Exception {
+        DatabaseExecutor executor = new DatabaseExecutor(10_000, 2_000, 2);
+        CountDownLatch gate = new CountDownLatch(1);
+        CountDownLatch running = new CountDownLatch(1);
+        AtomicInteger ran = new AtomicInteger();
+        try {
+            executor.submit(() -> {
+                running.countDown();
+                gate.await();
+                return null;
+            });
+            assertTrue(running.await(10, TimeUnit.SECONDS), "the writer thread never started");
+            CompletableFuture<Integer> queued1 = executor.submit(ran::incrementAndGet);
+            CompletableFuture<Integer> queued2 = executor.submit(ran::incrementAndGet);
+            assertEquals(2, executor.queuedTasks());
+
+            CompletableFuture<Integer> refused = executor.submit(ran::incrementAndGet);
+
+            ExecutionException failure = assertThrows(ExecutionException.class,
+                    () -> refused.get(5, TimeUnit.SECONDS));
+            assertInstanceOf(java.util.concurrent.RejectedExecutionException.class, failure.getCause());
+            gate.countDown();
+            queued1.get(5, TimeUnit.SECONDS);
+            queued2.get(5, TimeUnit.SECONDS);
+            assertEquals(2, ran.get(), "the refused task must never run");
+        } finally {
+            gate.countDown();
+            executor.close();
+        }
+    }
+
+    @Test
+    void submitAfterCloseFailsTheFutureInsteadOfThrowing() {
+        DatabaseExecutor executor = new DatabaseExecutor();
+        executor.close();
+
+        CompletableFuture<Object> late = executor.submit(() -> "never");
+
+        ExecutionException failure = assertThrows(ExecutionException.class,
+                () -> late.get(5, TimeUnit.SECONDS));
+        assertInstanceOf(java.util.concurrent.RejectedExecutionException.class, failure.getCause());
+    }
+
     @Test
     void closeIsSafeToCallMoreThanOnce() {
         DatabaseExecutor executor = new DatabaseExecutor();

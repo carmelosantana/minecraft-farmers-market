@@ -200,6 +200,55 @@ final class MarketCommandTest {
         }
     }
 
+    /**
+     * The menu's value-moving entry points skip {@code onCommand}'s permission check, so each
+     * rechecks {@code farmersmarket.use}: with it revoked the menu is closed, the player is told,
+     * and nothing reaches the inventory or the ledger (the proxy throws on any other call).
+     */
+    @Test
+    void menuActionsRecheckThePermissionAndCloseTheMenuWhenItIsGone(@TempDir Path dir) throws Exception {
+        Logger pluginLogger = Logger.getLogger("FarmersMarketTest-" + UUID.randomUUID());
+        try (Database database = Database.open(dir.resolve("market.db"), dir.resolve("tmp").toString(), 5000);
+                DatabaseExecutor executor = new DatabaseExecutor()) {
+            Migrations.applyTo(database.connection());
+            AccountDao accountDao = new AccountDao(database);
+            Ledger ledger = new Ledger(database, accountDao, executor);
+            MarketService market =
+                    new MarketService(database, executor, accountDao, new MarketDao(database));
+            MarketCommand command =
+                    new MarketCommand(pluginLoggingTo(pluginLogger), ledger, market, () -> null, List::of);
+
+            for (java.util.function.Consumer<org.bukkit.entity.Player> action : List.<java.util.function.Consumer<org.bukkit.entity.Player>>of(
+                    command::depositAll, command::claimAll, p -> command.openBuy(p, 1L))) {
+                List<String> calls = new java.util.ArrayList<>();
+                action.accept(playerWithoutPermission(calls));
+                assertTrue(calls.contains("closeInventory"), "menu must be closed: " + calls);
+                assertTrue(calls.contains("sendMessage"), "player must be told: " + calls);
+            }
+        }
+    }
+
+    /** A player lacking every permission that records the calls the test allows. */
+    private static org.bukkit.entity.Player playerWithoutPermission(List<String> calls) {
+        return (org.bukkit.entity.Player) Proxy.newProxyInstance(
+                MarketCommandTest.class.getClassLoader(),
+                new Class<?>[] {org.bukkit.entity.Player.class},
+                (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "hasPermission" -> {
+                            calls.add("hasPermission");
+                            return false;
+                        }
+                        case "closeInventory", "sendMessage" -> {
+                            calls.add(method.getName());
+                            return null;
+                        }
+                        default -> throw new UnsupportedOperationException(
+                                "a refused menu action must not call " + method.getName());
+                    }
+                });
+    }
+
     /** A {@link Plugin} that answers {@code getLogger()} and nothing else. */
     private static Plugin pluginLoggingTo(Logger logger) {
         return (Plugin) Proxy.newProxyInstance(

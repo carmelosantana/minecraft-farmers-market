@@ -20,6 +20,7 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.xpfarm.farmersmarket.command.MarketCommand;
+import org.xpfarm.farmersmarket.command.MarketResolver;
 import org.xpfarm.farmersmarket.ledger.Diamonds;
 import org.xpfarm.farmersmarket.ledger.Ledger;
 import org.xpfarm.farmersmarket.market.ListingRow;
@@ -34,6 +35,8 @@ import org.xpfarm.farmersmarket.market.PendingItemRow;
  *
  * <p>Async reads settle off the main thread; this class hops back to the main thread before it
  * touches an inventory, and re-resolves the player each hop so a logoff mid-fetch is harmless.
+ * Each player has at most one menu read in flight ({@link MenuRequestGate}), and
+ * {@code farmersmarket.use} is rechecked when a read lands and before every click action.
  */
 public final class MarketMenuController {
 
@@ -43,6 +46,16 @@ public final class MarketMenuController {
     private final MarketService market;
     private final MarketCommand commands;
     private final MarketMenuView view;
+    private final MenuRequestGate<MenuRequest> gate = new MenuRequestGate<>();
+
+    /** One menu read a player asked for. */
+    private sealed interface MenuRequest {
+        record Browse(int page) implements MenuRequest {
+        }
+
+        record Confirm(long listingId, int originPage) implements MenuRequest {
+        }
+    }
 
     public MarketMenuController(Plugin plugin, Ledger ledger, MarketService market,
             MarketCommand commands) {
@@ -59,8 +72,66 @@ public final class MarketMenuController {
         openBrowse(player, 1);
     }
 
+    /** Drops {@code player}'s request state; called on quit. */
+    void forget(UUID player) {
+        gate.forget(player);
+    }
+
     private void openBrowse(Player player, int page) {
-        UUID id = player.getUniqueId();
+        start(player.getUniqueId(), new MenuRequest.Browse(page));
+    }
+
+    private void openConfirm(Player player, long listingId, int originPage) {
+        start(player.getUniqueId(), new MenuRequest.Confirm(listingId, originPage));
+    }
+
+    /** Submits {@code request} now, or defers it if this player already has a read in flight. */
+    private void start(UUID id, MenuRequest request) {
+        if (gate.tryStart(id, request)) {
+            submit(id, request);
+        }
+    }
+
+    private void submit(UUID id, MenuRequest request) {
+        switch (request) {
+            case MenuRequest.Browse browse -> fetchBrowse(id, browse.page());
+            case MenuRequest.Confirm confirm -> fetchConfirm(id, confirm.listingId(), confirm.originPage());
+        }
+    }
+
+    /**
+     * Settles {@code id}'s in-flight read. Returns {@code true} if a newer request was deferred
+     * meanwhile and has been started in its place -- the caller then skips rendering its now-stale
+     * result.
+     */
+    private boolean settle(UUID id) {
+        MenuRequest next = gate.finish(id);
+        if (next == null) {
+            return false;
+        }
+        if (!plugin.isEnabled()) {
+            gate.forget(id);
+            return true;
+        }
+        submit(id, next);
+        return true;
+    }
+
+    /**
+     * Whether {@code player} may still use the market. Rechecked when an async read lands and
+     * before every action, because permissions can be revoked while a menu is open; on failure
+     * the menu is closed.
+     */
+    private boolean stillAllowed(Player player) {
+        if (player.hasPermission(MarketResolver.USE_PERMISSION)) {
+            return true;
+        }
+        player.closeInventory();
+        player.sendMessage(text("You no longer have permission to use the market.", NamedTextColor.RED));
+        return false;
+    }
+
+    private void fetchBrowse(UUID id, int page) {
         // Page the listings at exactly PAGE_SIZE (so the DB offset advances contiguously), and
         // learn whether a next page exists with a cheap 1-row probe of the next page's first row.
         // browse computes offset = (page - 1) * pageSize, so a 1-row page at (page * PAGE_SIZE + 1)
@@ -73,57 +144,69 @@ public final class MarketMenuController {
         CompletableFuture<List<PendingItemRow>> pendingF = market.pendingFor(id);
 
         CompletableFuture.allOf(pageF, nextProbeF, potF, balanceF, pendingF)
-                .whenComplete((ignored, failure) -> onMain(id, () -> {
-                    Player online = plugin.getServer().getPlayer(id);
-                    if (online == null) {
+                .whenComplete((ignored, failure) -> {
+                    if (settle(id)) {
                         return;
                     }
-                    if (failure != null) {
-                        online.sendMessage(text("Could not open the market just now. "
-                                + "Try again in a moment.", NamedTextColor.RED));
-                        log.log(Level.WARNING, "FarmersMarket: could not read the market to open "
-                                + "the menu for " + id + ".", failure);
-                        return;
-                    }
-                    List<ListingRow> pageRows = pageF.join();
-                    if (pageRows.isEmpty() && page > 1) {
-                        // The tail shrank under us; fall back to the first page rather than an
-                        // empty screen. openBrowse re-fetches, so this is one extra read, not a loop.
-                        openBrowse(online, 1);
-                        return;
-                    }
-                    boolean hasPrev = page > 1;
-                    boolean hasNext = !nextProbeF.join().isEmpty();
-                    String balanceLine = balanceF.join().format() + " diamonds";
-                    String potLine = potF.join().format() + " diamonds";
-                    int pendingCount = pendingF.join().size();
-                    view.open(online, MenuScreen.TITLE, 6, MenuHolder.Kind.BROWSE, page, 0L,
-                            MenuScreen.browse(pageRows, page, hasPrev, hasNext, balanceLine,
-                                    potLine, pendingCount));
-                }));
+                    onMain(id, () -> {
+                        Player online = plugin.getServer().getPlayer(id);
+                        if (online == null || !stillAllowed(online)) {
+                            return;
+                        }
+                        if (failure != null) {
+                            online.sendMessage(text("Could not open the market just now. "
+                                    + "Try again in a moment.", NamedTextColor.RED));
+                            log.log(Level.WARNING, "FarmersMarket: could not read the market to open "
+                                    + "the menu for " + id + ".", failure);
+                            return;
+                        }
+                        List<ListingRow> pageRows = pageF.join();
+                        if (pageRows.isEmpty() && page > 1) {
+                            // The tail shrank under us; fall back to the first page rather than an
+                            // empty screen. openBrowse re-fetches, so this is one extra read, not a loop.
+                            openBrowse(online, 1);
+                            return;
+                        }
+                        boolean hasPrev = page > 1;
+                        boolean hasNext = !nextProbeF.join().isEmpty();
+                        String balanceLine = balanceF.join().format() + " diamonds";
+                        String potLine = potF.join().format() + " diamonds";
+                        int pendingCount = pendingF.join().size();
+                        view.open(online, MenuScreen.TITLE, 6, MenuHolder.Kind.BROWSE, page, 0L,
+                                MenuScreen.browse(pageRows, page, hasPrev, hasNext, balanceLine,
+                                        potLine, pendingCount));
+                    });
+                });
     }
 
-    private void openConfirm(Player player, long listingId, int originPage) {
-        UUID id = player.getUniqueId();
-        market.findListing(listingId).whenComplete((found, failure) -> onMain(id, () -> {
-            Player online = plugin.getServer().getPlayer(id);
-            if (online == null) {
+    private void fetchConfirm(UUID id, long listingId, int originPage) {
+        market.findListing(listingId).whenComplete((found, failure) -> {
+            if (settle(id)) {
                 return;
             }
-            if (failure != null || found.isEmpty() || found.get().status() != ListingStatus.ACTIVE) {
-                online.sendMessage(text("That listing is no longer available.", NamedTextColor.RED));
-                openBrowse(online, 1);
-                return;
-            }
-            view.open(online, MenuScreen.CONFIRM_TITLE, 1, MenuHolder.Kind.CONFIRM, originPage,
-                    listingId, MenuScreen.confirm(found.get()));
-        }));
+            onMain(id, () -> {
+                Player online = plugin.getServer().getPlayer(id);
+                if (online == null || !stillAllowed(online)) {
+                    return;
+                }
+                if (failure != null || found.isEmpty() || found.get().status() != ListingStatus.ACTIVE) {
+                    online.sendMessage(text("That listing is no longer available.", NamedTextColor.RED));
+                    openBrowse(online, 1);
+                    return;
+                }
+                view.open(online, MenuScreen.CONFIRM_TITLE, 1, MenuHolder.Kind.CONFIRM, originPage,
+                        listingId, MenuScreen.confirm(found.get()));
+            });
+        });
     }
 
     /** Routes one click. Runs on the main thread (the listener is a main-thread event). */
     void handleClick(Player player, MenuHolder holder, int slot) {
         MenuAction action = holder.actionAt(slot);
         if (action == null) {
+            return;
+        }
+        if (!stillAllowed(player)) {
             return;
         }
         if (action instanceof MenuAction.Buy buy) {
